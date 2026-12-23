@@ -182,9 +182,38 @@ static const JoySource kBrickProSources[] = {
     { "wheel_x", JoyKind::Wheel, 3, 0 },
     { "wheel_y", JoyKind::Wheel, 4, 0 },
 };
+// Anbernic RG35XX Pro on Knulli (Allwinner H700). Raw indices as the app's static SDL 2.30.8
+// numbers them: gamepad codes from BTN_JOYSTICK up first (BTN_SOUTH = b0), the power and volume
+// keys last. (SDL 2.32, Knulli's own SDL, puts those keys first, so Knulli's gamecontrollerdb
+// entry for this pad, GUID 19000000010000000100000000010000, reads 3 higher: A = b3 there.) The
+// physical keys behind each code come from that entry; checked on the device by injecting codes.
+// L2 / R2 are digital buttons. No sticks, no L4 / R4: Menu is the mod key (L4), and Menu + A
+// opens the action list (R4) through a mod override.
+static const JoySource kRg35xxProSources[] = {
+    { "dpad_up", JoyKind::Hat, 0, SDL_HAT_UP },
+    { "dpad_down", JoyKind::Hat, 0, SDL_HAT_DOWN },
+    { "dpad_left", JoyKind::Hat, 0, SDL_HAT_LEFT },
+    { "dpad_right", JoyKind::Hat, 0, SDL_HAT_RIGHT },
+    { "east", JoyKind::Button, 0, 0 },    // A (BTN_SOUTH)
+    { "south", JoyKind::Button, 1, 0 },   // B (BTN_EAST)
+    { "west", JoyKind::Button, 2, 0 },    // Y (BTN_C)
+    { "north", JoyKind::Button, 3, 0 },   // X (BTN_NORTH)
+    { "l1", JoyKind::Button, 4, 0 },      // BTN_WEST
+    { "r1", JoyKind::Button, 5, 0 },      // BTN_Z
+    { "select", JoyKind::Button, 6, 0 },  // BTN_TL
+    { "start", JoyKind::Button, 7, 0 },   // BTN_TR
+    { "f1", JoyKind::Button, 8, 0 },      // Menu (BTN_TL2)
+    { "l2", JoyKind::Button, 10, 0 },     // BTN_SELECT
+    { "r2", JoyKind::Button, 11, 0 },     // BTN_START
+};
+static const ModOverride kRg35xxProOverrides[] = {
+    { "east", "list" }, // Menu + A: the action list (the Brick's R4)
+};
 const BrickDevice kBrickDevices[] = {
     { "brick", kBrickSources, sizeof(kBrickSources) / sizeof(kBrickSources[0]) },
     { "brickpro", kBrickProSources, sizeof(kBrickProSources) / sizeof(kBrickProSources[0]) },
+    { "rg35xxpro", kRg35xxProSources, sizeof(kRg35xxProSources) / sizeof(kRg35xxProSources[0]),
+      kRg35xxProOverrides, sizeof(kRg35xxProOverrides) / sizeof(kRg35xxProOverrides[0]) },
 };
 const size_t kBrickDeviceCount = sizeof(kBrickDevices) / sizeof(kBrickDevices[0]);
 
@@ -212,6 +241,15 @@ const JoySource* joySource(const BrickDevice& dev, const char* input)
         if (!strcmp(dev.sources[i].input, input))
             return &dev.sources[i];
     return nullptr;
+}
+
+const char* target(const BrickDevice& dev, const BrickBinding& row, bool modHeld)
+{
+    if (modHeld)
+        for (size_t i = 0; i < dev.modOverrideCount; i++)
+            if (!strcmp(dev.modOverrides[i].input, row.input))
+                return dev.modOverrides[i].mod;
+    return row.target(modHeld);
 }
 
 int miniIndex(const char* id, size_t len)

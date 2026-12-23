@@ -43,6 +43,8 @@ private:
     std::vector<uint32_t> frame;   // the next screen, built in cached RAM and copied to the page in one pass
     bool stripDirty = true;
     int stripW = 0, stripH = 0;
+    std::vector<uint32_t> stripSrc;   // the strip as the legend drew it; strip is it fitted to the screen
+    int srcW = 0, srcH = 0;
     uint8_t lut[256];       // brightness, per channel
     bool identity = true;
     bool blank = false;

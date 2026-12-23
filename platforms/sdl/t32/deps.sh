@@ -82,6 +82,8 @@ fi
 # ---- SDL2 ---------------------------------------------------------------------------------------
 if [ ! -f "$DEPS/prefix/lib/libSDL2.a" ]; then
     rm -rf "$OUT/src/SDL2-2.30.8" "$OUT/src/sdl-build" && tar xzf "$OUT/dl/SDL2-2.30.8.tar.gz" -C "$OUT/src"
+    # Gamepads without X/Y axes (the RG35XX Pro's pad) count as joysticks without udev (sdl-gamepad-without-xy.patch).
+    patch -s -d "$OUT/src/SDL2-2.30.8" -p1 < "$ROOT/platforms/sdl/t32/sdl-gamepad-without-xy.patch"
     cmake -S "$OUT/src/SDL2-2.30.8" -B "$OUT/src/sdl-build" -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=arm \
         -DCMAKE_C_COMPILER=${P}gcc -DCMAKE_C_FLAGS="$ARCH" \

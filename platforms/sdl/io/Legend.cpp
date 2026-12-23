@@ -52,6 +52,48 @@ const Legend::Page Legend::kPages[] = {
     { "image", "Image" },
 };
 const int Legend::kPageCount = sizeof(Legend::kPages) / sizeof(Legend::kPages[0]);
+
+// Anbernic RG35XX Pro (Knulli): no L4 / R4, no sticks. Menu is the mod key (f1), Menu + A the
+// action list (InputMap kRg35xxProOverrides). Labels as printed on the device.
+static const Legend::Cell kRg35xxProCells[] = {
+    { "dpad", "D-pad" }, { "south", "B" }, { "east", "A" }, { "west", "Y" }, { "north", "X" },
+    { "start", "Start" }, { "select", "Select" }, { "f1", "Menu" },
+};
+static const Legend::Chord kRg35xxProChords[] = {
+    { "mod", "east", "list" },
+};
+const Legend::Profile Legend::kRg35xxPro = {
+    kRg35xxProCells, (int)(sizeof(kRg35xxProCells) / sizeof(kRg35xxProCells[0])),
+    "hold Y, A or Menu to see its shortcuts   Menu+A: action list   Select+Start 2 s: quit",
+    "List: Left/Right pick, Menu next page, shoulders nudge, B runs, Menu+A closes",
+    "Menu held: amber names are its shortcuts (A opens the action list)",
+    kRg35xxProChords, (int)(sizeof(kRg35xxProChords) / sizeof(kRg35xxProChords[0])),
+};
+
+void Legend::setProfile(const Profile& p)
+{
+    profile = &p;
+    cells = p.cells;
+    keyCount = p.cellCount < kKeyCount ? p.cellCount : kKeyCount;
+}
+
+const char* Legend::chordFor(const char* modifier, const char* input) const
+{
+    if (profile)
+        for (int i = 0; i < profile->chordCount; i++)
+            if (!strcmp(profile->chords[i].modifier, modifier) && !strcmp(profile->chords[i].input, input))
+                return profile->chords[i].name;
+    return chord(modifier, input);
+}
+
+Clip Legend::cellRect(int c) const
+{
+    const int unit = W / (keyCount + 1);   // the D-pad cell is two units wide
+    int x = 0;
+    for (int i = 0; i < c; i++) x += !strcmp(cells[i].input, "dpad") ? 2 * unit : unit;
+    const int w = !strcmp(cells[c].input, "dpad") ? 2 * unit : unit;
+    return Clip{ x + kGap / 2, kRowY[1], w - kGap, kCellH };
+}
 static const char* const kIdleHint = "hold Y, A, L4 or Menu to see its shortcuts   R4: action list   Select+Start 2 s: quit";
 static const char* const kListHint = "List: Left/Right pick, L4 next page, shoulders nudge, Enter runs, R4 closes";
 // Cell names for Mini ids that read badly as they are; every other id shows itself.
@@ -128,21 +170,17 @@ void Legend::draw(EveEmu& emu, const char* const shoulders[4], const char* const
     const Modifier* mod = activeModifier(held, heldCount);
     // A cell: amber while it is the held modifier, else its chord name in amber or its key in white.
     // The plain Brick prints L3 / R3 on its two under-screen buttons (the Pro's L4 / R4).
-    const bool plain = keyCount < kKeyCount;
+    const bool plain = !profile && keyCount < kKeyCount;
     auto keyCell = [&](const Clip& r, const Cell& k, const char* base, int nameFont) {
         const char* label = !plain ? k.label : !strcmp(k.input, "f1") ? "L3" : !strcmp(k.input, "f2") ? "R3" : k.label;
         if (mod && !strcmp(mod->input, k.input)) return cell(r, kHeldOn, label, 0, base, 0, nameFont);
-        const char* c = mod ? chord(mod->id, k.input) : nullptr;
+        const char* c = mod ? chordFor(mod->id, k.input) : nullptr;
         cell(r, kBox, label, kLabel, c ? c : base, c ? kChordName : kName, nameFont);
     };
 
     for (int k = 0; k < 4; k++) keyCell(shoulderRect(k), kShoulders[k], shoulders[k], kNameFont);   // row 0
     for (int c = 0; c < keyCount; c++)                                                               // row 1
-    {
-        Clip r;
-        keyRect(kKeys[c].input, r, keyCount);
-        keyCell(r, kKeys[c], keys[c], kKeyNameFont);
-    }
+        keyCell(cellRect(c), cells[c], keys[c], kKeyNameFont);
 
     // row 2: page and hint
     const Clip f = hintRect();
@@ -150,12 +188,15 @@ void Legend::draw(EveEmu& emu, const char* const shoulders[4], const char* const
     cv.rect(f.x, f.y, f.x + f.w, f.y + f.h, 0, box);
     char line[256];
     const char* title = pageTitle(pageId);
-    const char* hint = listVisible ? kListHint : mod ? mod->hint : kIdleHint;
+    const char* idleHint = profile ? profile->idleHint : kIdleHint;
+    const char* hint = listVisible ? (profile ? profile->listHint : kListHint)
+                     : mod ? (profile && !strcmp(mod->id, "mod") ? profile->modHint : mod->hint)
+                     : idleHint;
     snprintf(line, sizeof(line), "%s%s   %s", title, title[0] ? " page" : "", hint);
     if (plain)   // the hints name the under-screen buttons as the Pro prints them
         for (char* p = line; p[0] && p[1]; p++)
             if ((p[0] == 'L' || p[0] == 'R') && p[1] == '4') p[1] = '3';
-    text(emu, kHintFont, f.x + 4, f.y + 3, line, hint == kIdleHint ? kLabel : kChordName, Clip{ f.x + 2, f.y, f.w - 4, f.h });
+    text(emu, kHintFont, f.x + 4, f.y + 3, line, hint == idleHint ? kLabel : kChordName, Clip{ f.x + 2, f.y, f.w - 4, f.h });
 }
 
 // The glyph blit EveEmu::expandText does through the display list, done directly: the

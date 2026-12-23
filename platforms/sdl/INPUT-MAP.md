@@ -59,3 +59,19 @@ Both devices have two buttons under the screen: printed L4 / R4 on the Brick Pro
 
 ## Ideas (post-MVP)
 - Haptic ticks on the jog wheel, Pro only. Not checked: whether the Brick's haptics setting drives a motor reachable from a pak; needs its own device probe.
+
+## Anbernic RG35XX Pro (Knulli)
+Device `rg35xxpro` (`kRg35xxProSources`, `--device rg35xxpro` or `DEVICE=rg35xxpro`). Raw indices are the app's static SDL 2.30.8 numbering: gamepad codes from `BTN_JOYSTICK` up first, the power and volume keys last. Knulli's own SDL 2.32 numbers those keys first, so its gamecontrollerdb entry (GUID `19000000010000000100000000010000`) reads 3 higher; the physical key behind each code comes from that entry. Checked on the device by injecting each code. The pad has no X/Y axes, which SDL without udev does not take for a joystick: `t32/sdl-gamepad-without-xy.patch` (applied by `deps.sh`) classifies gamepad buttons as a joystick, as udev does.
+
+| RG35XX Pro input | Kernel code | SDL 2.30.8 | Brick input it stands for |
+|---|---|---|---|
+| A (east) | BTN_SOUTH | b0 | east |
+| B (south) | BTN_EAST | b1 | south |
+| Y (west) | BTN_C | b2 | west |
+| X (north) | BTN_NORTH | b3 | north |
+| L1 / R1 | BTN_WEST / BTN_Z | b4 / b5 | l1 / r1 |
+| Select / Start | BTN_TL / BTN_TR | b6 / b7 | select / start (the power chord is unchanged) |
+| Menu | BTN_TL2 | b8 | **f1 (L4)** |
+| L2 / R2 | BTN_SELECT / BTN_START | b10 / b11 (digital buttons) | l2 / r2 |
+
+No R4, Menu key, sticks or stick clicks. One mod override (`kRg35xxProOverrides`): **Menu + A sends `list`** (the Brick's R4; L4 + A is spare on the Brick, which keeps it unbound). Lost compared with the Brick: the Mini Menu key (module grid; Menu + D-pad Fn keys reach the pages) and the L4 + Menu screen scale toggle. The legend uses `Legend::kRg35xxPro` (eight key cells, Menu printed for f1, its own hint lines, "list" on A while Menu is held); on the 640 px screen `FbdevDisplayOut` box-filters the 1024 px strip to the screen width.

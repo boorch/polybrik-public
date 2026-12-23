@@ -9,3 +9,5 @@ sdcard/
 *.swp
 .vscode/
 .idea/
+# build logs
+build-*.log

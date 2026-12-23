@@ -188,12 +188,39 @@ void FbdevDisplayOut::setUnscaled(bool u)
 
 void FbdevDisplayOut::presentStrip(const uint32_t* pixels, int w, int h)
 {
-    if (w != stripW || h != stripH || !std::equal(pixels, pixels + (size_t)w * h, strip.begin()))
+    if (w == srcW && h == srcH && std::equal(pixels, pixels + (size_t)w * h, stripSrc.begin()))
+        return;
+    stripSrc.assign(pixels, pixels + (size_t)w * h);
+    srcW = w;
+    srcH = h;
+    stripDirty = true;
+    if (xres <= 0 || w <= xres)
     {
-        strip.assign(pixels, pixels + (size_t)w * h);
+        strip = stripSrc;
         stripW = w;
         stripH = h;
-        stripDirty = true;
+        return;
+    }
+    // A screen narrower than the strip (the RG35XX Pro's 640 px against the 1024 px legend):
+    // box-filter it down to the screen width, keeping its aspect (1024 x 154 -> 640 x 96).
+    stripW = xres;
+    stripH = std::max(1, (h * xres + w / 2) / w);
+    strip.assign((size_t)stripW * stripH, 0);
+    for (int y = 0; y < stripH; y++)
+    {
+        const int y0 = y * h / stripH, y1 = std::max(y0 + 1, (y + 1) * h / stripH);
+        for (int x = 0; x < stripW; x++)
+        {
+            const int x0 = x * w / stripW, x1 = std::max(x0 + 1, (x + 1) * w / stripW);
+            uint32_t r = 0, g = 0, b = 0, n = 0;
+            for (int sy = y0; sy < y1; sy++)
+                for (int sx = x0; sx < x1; sx++)
+                {
+                    const uint32_t p = pixels[(size_t)sy * w + sx];
+                    r += (p >> 16) & 0xFF; g += (p >> 8) & 0xFF; b += p & 0xFF; n++;
+                }
+            strip[(size_t)y * stripW + x] = 0xFF000000u | (r / n) << 16 | (g / n) << 8 | (b / n);
+        }
     }
 }
 

@@ -47,11 +47,20 @@ struct JoySource
     uint8_t index;
     uint8_t mask;
 };
+// A device-specific replacement for one row's mod column (L4 held). Devices without L4 / R4
+// (the Anbernic RG35XX Pro) reach the action list as a chord instead.
+struct ModOverride
+{
+    const char* input;
+    const char* mod;
+};
 struct BrickDevice
 {
-    const char* name; // "brick" or "brickpro", as the DEVICE environment variable
+    const char* name; // "brick", "brickpro" or "rg35xxpro", as the DEVICE environment variable
     const JoySource* sources;
     size_t count;
+    const ModOverride* modOverrides = nullptr;
+    size_t modOverrideCount = 0;
 };
 
 namespace InputMap
@@ -80,6 +89,9 @@ const BrickBinding* brickBinding(const char* input);
 const BrickDevice* brickDevice(const char* name);
 // Source of a physical id on a device, nullptr when the device lacks it (l3/r3 on "brick").
 const JoySource* joySource(const BrickDevice& dev, const char* input);
+// The Mini id a binding row sends on this device: its base column, or with L4 held its mod
+// column unless the device overrides it.
+const char* target(const BrickDevice& dev, const BrickBinding& row, bool modHeld);
 
 extern const MiniKey kMiniKeys[];
 extern const size_t kMiniKeyCount;

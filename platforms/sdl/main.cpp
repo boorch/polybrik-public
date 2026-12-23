@@ -73,7 +73,7 @@ void usage(const char* argv0)
     fprintf(stderr,
             "usage: %s --sd DIR [--headless] [--fullscreen] [--scale N | --no-scale] [--quit-after MS] [--log FILE]\n"
             "          [--screenshot PATH] [--screenshot-at MS] [--dump-dl] [--keys SPEC]\n"
-            "          [--audio-file PATH | --no-audio] [--device brick|brickpro] [--no-legend]\n"
+            "          [--audio-file PATH | --no-audio] [--device brick|brickpro|rg35xxpro] [--no-legend]\n"
             "          [--screenshot-strip PATH] [--no-window] [--from-ready] [--sim-clock]\n          [--generic-r4]\n",
             argv0);
     exit(2);
@@ -286,6 +286,8 @@ int main(int argc, char** argv)
             legendRows.push_back(InputMap::kBrickBindings[i]);
     Legend legend;
     legend.setStickKeys(InputMap::joySource(input.currentDevice(), "l3") != nullptr);   // no L3 / R3 cells on the plain Brick
+    if (!strcmp(dev, "rg35xxpro"))
+        legend.setProfile(Legend::kRg35xxPro);   // Menu is L4, Menu + A the action list
     const bool showLegend = !opt.noLegend;
     bool lastMod = false, lastList = false;
     const char* lastPage = "";

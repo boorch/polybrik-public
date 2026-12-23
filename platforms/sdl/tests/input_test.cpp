@@ -56,7 +56,7 @@ static std::string unreachable(const BrickDevice& dev)
         {
             const BrickBinding& b = InputMap::kBrickBindings[j];
             if (InputMap::joySource(dev, b.input) &&
-                (!strcmp(b.base, id) || !strcmp(b.mod, id)))
+                (!strcmp(InputMap::target(dev, b, false), id) || !strcmp(InputMap::target(dev, b, true), id)))
                 hit = true;
         }
         if (!hit)
@@ -139,8 +139,9 @@ int main()
     // everything but l3/r3, brickpro everything; the indices that differ per device
     const BrickDevice* brick = InputMap::brickDevice("brick");
     const BrickDevice* pro = InputMap::brickDevice("brickpro");
-    assert(brick && pro && !InputMap::brickDevice("nope"));
-    for (const BrickDevice* d : { brick, pro })
+    const BrickDevice* rg = InputMap::brickDevice("rg35xxpro");
+    assert(brick && pro && rg && !InputMap::brickDevice("nope"));
+    for (const BrickDevice* d : { brick, pro, rg })
         for (size_t i = 0; i < d->count; i++)
         {
             const JoySource& s = d->sources[i];
@@ -164,6 +165,19 @@ int main()
     assert(InputMap::joySource(*pro, "ls_left")->kind == JoyKind::AxisNeg && InputMap::joySource(*pro, "ls_down")->index == 1);
     assert(InputMap::joySource(*pro, "wheel_x")->kind == JoyKind::Wheel && InputMap::joySource(*pro, "wheel_y")->index == 4);
     assert(!InputMap::joySource(*brick, "wheel_x"));
+    // RG35XX Pro (SDL 2.30.8 numbering): A b0, B b1, digital L2 / R2, Menu (b8) is L4,
+    // no R4, Menu key, sticks or stick clicks; Menu + A is the action list (mod override)
+    assert(InputMap::joySource(*rg, "east")->index == 0 && InputMap::joySource(*rg, "south")->index == 1);
+    assert(InputMap::joySource(*rg, "west")->index == 2 && InputMap::joySource(*rg, "north")->index == 3);
+    assert(InputMap::joySource(*rg, "select")->index == 6 && InputMap::joySource(*rg, "start")->index == 7);
+    assert(InputMap::joySource(*rg, "f1")->index == 8);
+    assert(InputMap::joySource(*rg, "l2")->kind == JoyKind::Button && InputMap::joySource(*rg, "l2")->index == 10);
+    assert(InputMap::joySource(*rg, "r2")->kind == JoyKind::Button && InputMap::joySource(*rg, "r2")->index == 11);
+    for (const char* id : { "f2", "menu", "l3", "r3", "ls_left", "wheel_x" })
+        assert(!InputMap::joySource(*rg, id));
+    assert(!strcmp(InputMap::target(*rg, *InputMap::brickBinding("east"), true), "list"));
+    assert(!strcmp(InputMap::target(*rg, *InputMap::brickBinding("east"), false), "column"));
+    assert(!strcmp(InputMap::target(*brick, *InputMap::brickBinding("east"), true), "")); // the Brick is unchanged
 
     // --- reachability of the 50 Mini keys
     std::string unBrick = unreachable(*brick), unPro = unreachable(*pro);
@@ -174,6 +188,9 @@ int main()
     const char* common = "screen1 screen2 screen3 screen4 screen5 screen6 screen7 screen8 game ";
     assert(unBrick == std::string("note instr fx1 fx2 ") + common + modules); // note / instr / fx keys: A (column); modules: Menu grid
     assert(unPro == std::string(common) + modules); // note / instr / fx keys: left stick on the Pro
+    std::string unRg = unreachable(*rg);
+    printf("unreachable on rg35xxpro: %s\n", unRg.c_str());
+    assert(unRg == std::string("note instr fx1 fx2 menu ") + common + modules); // as the Brick, and no Menu grid (L4 + D-pad picks pages)
 
     int r = SDL_Init(SDL_INIT_EVENTS);
     assert(r == 0);
@@ -521,6 +538,46 @@ int main()
         in.pump(70);
         assert(g_log == P("enter") + R("enter") + P("mod") + P("fn4") + R("mod") + R("fn4") + P("minus10") + R("minus10") && !buttons.isButtonPressed(InputMap::miniIndex("minus10")));
         printf("virtual joystick: button, hat, axis and removal events reached onPhysical\n");
+        g_log.clear();
+    }
+
+    // --- the RG35XX Pro through a virtual joystick with its raw layout (17 buttons, 1 hat)
+    {
+        SdlInput in(buttons, platform);
+        bool ok = in.setDevice("rg35xxpro");
+        assert(ok);
+        int devIndex = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, 4, 17, 1);
+        assert(devIndex >= 0);
+        in.pump(0);
+        SDL_Joystick* vj = SDL_JoystickOpen(devIndex);
+        assert(vj);
+        auto tap = [&](int b, uint32_t t) {
+            SDL_JoystickSetVirtualButton(vj, b, 1); in.pump(t);
+            SDL_JoystickSetVirtualButton(vj, b, 0); in.pump(t + 1);
+        };
+        tap(1, 10);                                   // B (bottom): Enter
+        tap(0, 20);                                   // A (right): the column key
+        assert(g_log == P("enter") + R("enter") + P("column") + R("column"));
+        g_log.clear();
+        SDL_JoystickSetVirtualButton(vj, 8, 1); in.pump(30);    // Menu held: L4
+        tap(0, 31);                                               // Menu + A: the action list
+        SDL_JoystickSetVirtualHat(vj, 0, SDL_HAT_UP); in.pump(40); // Menu + Up: Fn1
+        SDL_JoystickSetVirtualHat(vj, 0, SDL_HAT_CENTERED); in.pump(41);
+        SDL_JoystickSetVirtualButton(vj, 8, 0); in.pump(42);
+        assert(g_log == P("mod") + P("list") + R("list") + P("fn1") + R("fn1") + R("mod"));
+        g_log.clear();
+        tap(10, 50); tap(11, 52); tap(4, 54); tap(5, 56);         // L2 R2 L1 R1: -10 +10 -1 +1
+        assert(g_log == P("minus10") + R("minus10") + P("plus10") + R("plus10") + P("minus1") + R("minus1") + P("plus1") + R("plus1"));
+        g_log.clear();
+        tap(2, 60); tap(3, 62);                                    // Y Shift, X Delete
+        assert(g_log == P("shift") + R("shift") + P("delete") + R("delete"));
+        g_log.clear();
+        for (int b : { 9, 12, 13, 14, 15, 16 }) tap(b, 70);        // power, volume and unused: nothing
+        assert(g_log.empty());
+        SDL_JoystickClose(vj);
+        SDL_JoystickDetachVirtual(devIndex);
+        in.pump(80);
+        printf("rg35xxpro: raw layout, Menu as L4, Menu + A action list\n");
         g_log.clear();
     }
 

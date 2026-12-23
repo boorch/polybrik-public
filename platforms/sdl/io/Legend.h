@@ -31,8 +31,8 @@ public:
         const char* shoulders[4];
         const char* keys[kKeyCount];
         for (int k = 0; k < 4; k++) shoulders[k] = displayName(base(rows, count, kShoulders[k].input));
-        for (int c = 0; c < kKeyCount; c++)
-            keys[c] = !strcmp(kKeys[c].input, "dpad") ? "move" : displayName(base(rows, count, kKeys[c].input));
+        for (int c = 0; c < keyCount; c++)
+            keys[c] = !strcmp(cells[c].input, "dpad") ? "move" : displayName(base(rows, count, cells[c].input));
         const char* held[32];
         int n = 0;
         for (size_t i = 0; i < count && i < 32; i++)
@@ -61,6 +61,20 @@ public:
     static const int kModifierCount;
     static const Chord kChords[];
     static const int kChordCount;
+    // A device whose keys differ from the Brick's: its own row-1 cells (at most kKeyCount, in
+    // order, labels as printed on it), hint lines, and chord names that replace or add to kChords.
+    struct Profile
+    {
+        const Cell* cells;
+        int cellCount;
+        const char* idleHint;
+        const char* listHint;
+        const char* modHint;   // the hint while the mod key (f1) is held
+        const Chord* chords;
+        int chordCount;
+    };
+    static const Profile kRg35xxPro;
+    void setProfile(const Profile& p);
     struct Page { const char* id; const char* title; };
     static const Page kPages[];
     static const int kPageCount;
@@ -72,6 +86,10 @@ public:
 
 private:
     int keyCount = kKeyCount;
+    const Cell* cells = kKeys;
+    const Profile* profile = nullptr;
+    const char* chordFor(const char* modifier, const char* input) const;
+    Clip cellRect(int c) const;   // row 1 cell c of the current cells
     template <class Row>
     static const char* base(const Row* rows, size_t count, const char* input)
     {

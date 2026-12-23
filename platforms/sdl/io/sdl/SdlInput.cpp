@@ -25,7 +25,7 @@ void SdlInput::deliver(size_t row, bool down)
     physDueMs[row] = 0;
     if (down)
     {
-        const char* target = InputMap::kBrickBindings[row].target(modDown);
+        const char* target = InputMap::target(*device, InputMap::kBrickBindings[row], modDown);
         if (!strcmp(target, InputMap::kScaleId))
         {
             scaleToggle = true;   // platform action, nothing reaches the firmware
